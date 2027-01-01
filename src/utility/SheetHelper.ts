@@ -12,6 +12,7 @@ export class SheetHelper implements ISheetSpread {
     sheetCauHinh: 'cấu hình',
     sheetDebug: 'debug',
     sheetHose: 'hose',
+    sheetBigQuery: 'BigQuery',
     sheetGia: 'Giá',
     sheetKhoiLuong: 'Khối Lượng',
     sheetKhoiNgoaiMua: 'KN Mua',

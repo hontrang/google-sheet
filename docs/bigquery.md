@@ -16,6 +16,12 @@ Cần scope `https://www.googleapis.com/auth/bigquery` trong `appsscript.json` c
 
 Các bảng nhỏ (mã, quỹ, phái sinh, EPS) không tự cập nhật.
 
+## Theo dõi mức sử dụng
+
+Sau khi đồng bộ, `capNhatMucSuDungBigQuery()` lấy lịch sử job và dung lượng bảng qua REST (không tốn truy vấn), ghi theo ngày vào tab ẩn `BigQuery`, rồi vẽ bảng tóm tắt và 2 biểu đồ ở `hose!F:I`. Tab `hose` bị chèn 1 hàng ở đầu mỗi phiên, nên mỗi lần chạy script xoá `F1:I60` và vẽ lại trên cùng: **không ghi gì khác vào vùng đó**.
+
+`clasp run` không gọi được các hàm BigQuery vì token của clasp thiếu scope; chạy tay trong GAS editor.
+
 Hai file SQL đọc thẳng Google Sheet qua external table, vùng ô và số liệu đối chiếu cố định theo ngày 01/01/2027. Chúng dùng `CREATE OR REPLACE`, nên chạy lại sẽ thay toàn bộ bảng.
 
 ## Cách chạy từ máy

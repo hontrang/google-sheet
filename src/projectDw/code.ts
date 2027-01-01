@@ -55,6 +55,126 @@ function layGiaKhoiLuongKhoiNgoaiMuaBanHangNgay(): void {
     // sheet vẫn là nguồn chính: BigQuery lỗi thì ghi lại, lần chạy sau tự bù
     LogHelper.logDebug(`Đồng bộ BigQuery lỗi: ${e}`);
   }
+  try {
+    capNhatMucSuDungBigQuery();
+  } catch (e) {
+    LogHelper.logDebug(`Cập nhật mức sử dụng BigQuery lỗi: ${e}`);
+  }
+}
+
+/**
+ * Ghi mức sử dụng BigQuery theo ngày vào tab ẩn `BigQuery`, rồi vẽ bảng tóm tắt và 2 biểu đồ ở cột F:I tab `hose`.
+ * Số truy vấn 35 ngày gần nhất được tính lại mỗi lần chạy; dung lượng chỉ có từ ngày bắt đầu theo dõi.
+ */
+function capNhatMucSuDungBigQuery(): void {
+  const gb = 1024 * 1024 * 1024;
+  const truyVanMienPhiGb = 1024;
+  const luuTruMienPhiGb = 10;
+  const motNgay = 86400000;
+  const file = SpreadsheetApp.getActive();
+  const tab = file.getSheetByName(SheetHelper.sheetName.sheetBigQuery);
+  const hose = file.getSheetByName(SheetHelper.sheetName.sheetHose);
+  if (!tab || !hose) throw new Error('Thiếu tab BigQuery hoặc hose');
+  const dinhDang = (luc: Date) => Utilities.formatDate(luc, 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd');
+
+  const bigQuery = new BigQueryHelper();
+  const truyVan = bigQuery.layTruyVanTheoNgay(35);
+  const luuTru = bigQuery.layDungLuongLuuTru();
+  const homNay = dinhDang(new Date());
+
+  const lichSu: Record<string, { truyVan: number; soCau: number; luuTru: number | '' }> = {};
+  const soHangCu = tab.getLastRow() - 1;
+  if (soHangCu > 0) {
+    tab
+      .getRange(2, 1, soHangCu, 4)
+      .getValues()
+      .forEach(([ngay, truyVanGb, soCau, luuTruGb]) => {
+        if (ngay !== '') lichSu[dinhDang(ngay as Date)] = { truyVan: Number(truyVanGb), soCau: Number(soCau), luuTru: luuTruGb === '' ? '' : Number(luuTruGb) };
+      });
+  }
+  // ngày đầu của khoảng 35 ngày chỉ lấy được một phần, không đè lên số đã lưu
+  const ngayDauKhoang = dinhDang(new Date(Date.now() - 35 * motNgay));
+  Object.keys(truyVan).forEach((ngay) => {
+    if (ngay === ngayDauKhoang && lichSu[ngay]) return;
+    lichSu[ngay] = { truyVan: truyVan[ngay].byte / gb, soCau: truyVan[ngay].soCau, luuTru: lichSu[ngay]?.luuTru ?? '' };
+  });
+  lichSu[homNay] = { truyVan: lichSu[homNay]?.truyVan ?? 0, soCau: lichSu[homNay]?.soCau ?? 0, luuTru: luuTru / gb };
+
+  // cột A:G — toàn bộ lịch sử
+  const dong: unknown[][] = [];
+  let luyKe = 0;
+  const ngayDau = Object.keys(lichSu).sort()[0];
+  for (let luc = new Date(`${ngayDau}T12:00:00+07:00`).getTime(); dinhDang(new Date(luc)) <= homNay; luc += motNgay) {
+    const ngay = dinhDang(new Date(luc));
+    const d = lichSu[ngay] ?? { truyVan: 0, soCau: 0, luuTru: '' };
+    luyKe = (ngay.slice(8) === '01' ? 0 : luyKe) + d.truyVan;
+    dong.push([new Date(`${ngay}T00:00:00+07:00`), d.truyVan, d.soCau, d.luuTru, luyKe, luyKe / truyVanMienPhiGb, d.luuTru === '' ? '' : d.luuTru / luuTruMienPhiGb]);
+  }
+  tab.getRange(2, 1, dong.length, 7).setValues(dong);
+
+  // cột I:K — 30 ngày gần nhất, nguồn của biểu đồ
+  const ganNhat: unknown[][] = [];
+  for (let i = 29; i >= 0; i--) {
+    const ngay = dinhDang(new Date(Date.now() - i * motNgay));
+    const d = lichSu[ngay];
+    ganNhat.push([`${ngay.slice(8)}/${ngay.slice(5, 7)}`, (d?.truyVan ?? 0) * 1024, d && d.luuTru !== '' ? d.luuTru * 1024 : '']);
+  }
+  tab.getRange(2, 9, ganNhat.length, 3).setValues(ganNhat);
+
+  const luuTruGb = luuTru / gb;
+  veMucSuDungBigQuery(hose, tab, [
+    ['Truy vấn tháng này (GB)', luyKe, truyVanMienPhiGb, luyKe / truyVanMienPhiGb],
+    ['Lưu trữ (GB)', luuTruGb, luuTruMienPhiGb, luuTruGb / luuTruMienPhiGb]
+  ]);
+  console.log(`Mức sử dụng BigQuery: truy vấn ${luyKe.toFixed(2)} GB trong tháng, lưu trữ ${luuTruGb.toFixed(3)} GB`);
+}
+
+/**
+ * Tab hose bị chèn 1 hàng ở đầu mỗi phiên nên bảng và biểu đồ trôi dần xuống: mỗi lần chạy xoá vùng F1:I60 rồi vẽ lại ở trên cùng.
+ * Chỉ thay biểu đồ lấy số từ tab BigQuery, không đụng biểu đồ khác trong tab.
+ */
+function veMucSuDungBigQuery(hose: GoogleAppsScript.Spreadsheet.Sheet, tabSoLieu: GoogleAppsScript.Spreadsheet.Sheet, mucDung: [string, number, number, number][]): void {
+  const cotDau = 6; // F
+  hose.getRange(1, cotDau, 60, 4).clear();
+  hose.getRange(1, cotDau, 5, 4).setValues([
+    ['Mức sử dụng BigQuery', '', '', ''],
+    [`Cập nhật lúc ${DateHelper.layNgayHienTai('HH:mm dd/MM/yyyy')}`, '', '', ''],
+    ['', 'Đã dùng', 'Miễn phí', 'Tỷ lệ'],
+    ...mucDung
+  ]);
+  hose.getRange(1, cotDau).setFontSize(14).setFontWeight('bold');
+  hose.getRange(3, cotDau, 1, 4).setFontWeight('bold').setBackground('#edf2fa').setHorizontalAlignment('right');
+  hose.getRange(4, cotDau + 1, 2, 1).setNumberFormat('#,##0.00');
+  hose.getRange(4, cotDau + 2, 2, 1).setNumberFormat('#,##0');
+  hose.getRange(4, cotDau + 3, 2, 1).setNumberFormat('0.0%').setFontWeight('bold');
+  mucDung.forEach(([, , , tyLe], i) => {
+    if (tyLe >= 0.8) hose.getRange(4 + i, cotDau + 3).setBackground('#f4cccc');
+  });
+
+  hose.getCharts().forEach((bieuDo) => {
+    const nguon = bieuDo.getRanges();
+    if (nguon.length > 0 && nguon.every((vung) => vung.getSheet().getSheetId() === tabSoLieu.getSheetId())) hose.removeChart(bieuDo);
+  });
+  const veCot = (tieuDe: string, cot: number, mau: string, hang: number) => {
+    hose.insertChart(
+      hose
+        .newChart()
+        .addRange(tabSoLieu.getRange(1, 9, 31, 1))
+        .addRange(tabSoLieu.getRange(1, cot, 31, 1))
+        .setNumHeaders(1)
+        .setOption('vAxis.minValue', 0)
+        .setOption('width', 380)
+        .setOption('height', 260)
+        .setPosition(hang, cotDau, 0, 0)
+        .asColumnChart()
+        .setTitle(tieuDe)
+        .setColors([mau])
+        .setLegendPosition(Charts.Position.NONE)
+        .build()
+    );
+  };
+  veCot('Truy vấn BigQuery mỗi ngày (MB)', 10, '#1a73e8', 7);
+  veCot('Lưu trữ BigQuery mỗi ngày (MB)', 11, '#128c7d', 21);
 }
 
 /**
