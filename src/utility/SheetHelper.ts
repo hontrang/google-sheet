@@ -12,6 +12,7 @@ export class SheetHelper implements ISheetSpread {
     sheetCauHinh: 'cấu hình',
     sheetDebug: 'debug',
     sheetHose: 'hose',
+    sheetBigQuery: 'BigQuery',
     sheetGia: 'Giá',
     sheetKhoiLuong: 'Khối Lượng',
     sheetKhoiNgoaiMua: 'KN Mua',
@@ -40,6 +41,15 @@ export class SheetHelper implements ISheetSpread {
 
     // rowData là một mảng 2 chiều, chúng ta cần phải lấy phần tử đầu tiên để có mảng 1 chiều
     return rowData[0];
+  }
+
+  /** Đọc nguyên khối ô (chỉ số bắt đầu từ 1). Số hàng bị cắt bớt nếu vượt quá hàng cuối có dữ liệu. */
+  layDuLieuTheoKhoi(sheetName: string, hangDau: number, soHang: number, soCot?: number): unknown[][] {
+    const sheet = SpreadsheetApp.getActive().getSheetByName(sheetName);
+    if (!sheet) throw new Error(`Sheet không tồn tại: ${sheetName}`);
+    const soHangThuc = Math.min(soHang, sheet.getLastRow() - hangDau + 1);
+    if (soHangThuc < 1) return [];
+    return sheet.getRange(hangDau, 1, soHangThuc, soCot ?? sheet.getLastColumn()).getValues();
   }
 
   layViTriCotThamChieu(tenMa: string, duLieuCotThamChieu: string[], hangBatDau: number): number {
