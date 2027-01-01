@@ -42,6 +42,15 @@ export class SheetHelper implements ISheetSpread {
     return rowData[0];
   }
 
+  /** Đọc nguyên khối ô (chỉ số bắt đầu từ 1). Số hàng bị cắt bớt nếu vượt quá hàng cuối có dữ liệu. */
+  layDuLieuTheoKhoi(sheetName: string, hangDau: number, soHang: number, soCot?: number): unknown[][] {
+    const sheet = SpreadsheetApp.getActive().getSheetByName(sheetName);
+    if (!sheet) throw new Error(`Sheet không tồn tại: ${sheetName}`);
+    const soHangThuc = Math.min(soHang, sheet.getLastRow() - hangDau + 1);
+    if (soHangThuc < 1) return [];
+    return sheet.getRange(hangDau, 1, soHangThuc, soCot ?? sheet.getLastColumn()).getValues();
+  }
+
   layViTriCotThamChieu(tenMa: string, duLieuCotThamChieu: string[], hangBatDau: number): number {
     return duLieuCotThamChieu.indexOf(tenMa) + hangBatDau;
   }
