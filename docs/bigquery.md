@@ -6,7 +6,7 @@ Project `graphite-girder-374314`, dataset `chung_khoan`, vùng `asia-southeast1`
 
 - 01/01/2027: `lich_su` và `vnindex` đã nạp bằng [01-lich-su-vnindex.sql](bigquery/01-lich-su-vnindex.sql) chạy trong BigQuery Console; số ô và tổng khớp bản xuất từ sheet. Dữ liệu tới hết phiên 31/12/2026.
 - 01/01/2027: các bảng còn lại và cột `vnindex.cot_e` đã nạp bằng [02-bang-nho.sql](bigquery/02-bang-nho.sql); số dòng khớp, không bảng nào có hạn tự xoá.
-- Ghi hằng ngày: code đã có (mục dưới), **chưa deploy** lên GAS.
+- Ghi hằng ngày: đã deploy lên GAS và cấp quyền ngày 01/01/2027, `dongBoBigQuery` chạy tay thành công.
 
 ## Ghi hằng ngày
 
