@@ -55,15 +55,11 @@ function layGiaKhoiLuongKhoiNgoaiMuaBanHangNgay(): void {
     // sheet vẫn là nguồn chính: BigQuery lỗi thì ghi lại, lần chạy sau tự bù
     LogHelper.logDebug(`Đồng bộ BigQuery lỗi: ${e}`);
   }
-  try {
-    capNhatMucSuDungBigQuery();
-  } catch (e) {
-    LogHelper.logDebug(`Cập nhật mức sử dụng BigQuery lỗi: ${e}`);
-  }
 }
 
 /**
- * Ghi mức sử dụng BigQuery theo ngày vào tab ẩn `BigQuery`, rồi vẽ bảng tóm tắt và 2 biểu đồ ở cột F:I tab `hose`.
+ * Ghi mức sử dụng BigQuery theo ngày vào tab ẩn `BigQuery` (trigger riêng, mỗi giờ).
+ * Tab `BigQuery` của file chứng khoán đọc I1:K31 (biểu đồ) và M1:P5 (bảng tóm tắt) bằng IMPORTRANGE: đổi vị trí thì phải sửa cả bên đó.
  * Số truy vấn 35 ngày gần nhất được tính lại mỗi lần chạy; dung lượng chỉ có từ ngày bắt đầu theo dõi.
  */
 function capNhatMucSuDungBigQuery(): void {
@@ -73,8 +69,7 @@ function capNhatMucSuDungBigQuery(): void {
   const motNgay = 86400000;
   const file = SpreadsheetApp.getActive();
   const tab = file.getSheetByName(SheetHelper.sheetName.sheetBigQuery);
-  const hose = file.getSheetByName(SheetHelper.sheetName.sheetHose);
-  if (!tab || !hose) throw new Error('Thiếu tab BigQuery hoặc hose');
+  if (!tab) throw new Error('Thiếu tab BigQuery');
   const dinhDang = (luc: Date) => Utilities.formatDate(luc, 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd');
 
   const bigQuery = new BigQueryHelper();
@@ -122,59 +117,14 @@ function capNhatMucSuDungBigQuery(): void {
   tab.getRange(2, 9, ganNhat.length, 3).setValues(ganNhat);
 
   const luuTruGb = luuTru / gb;
-  veMucSuDungBigQuery(hose, tab, [
+  tab.getRange(1, 13, 5, 4).setValues([
+    ['Mức sử dụng BigQuery', '', '', ''],
+    [`Cập nhật lúc ${DateHelper.layNgayHienTai('HH:mm dd/MM/yyyy')}`, '', '', ''],
+    ['', 'Đã dùng', 'Miễn phí', 'Tỷ lệ'],
     ['Truy vấn tháng này (GB)', luyKe, truyVanMienPhiGb, luyKe / truyVanMienPhiGb],
     ['Lưu trữ (GB)', luuTruGb, luuTruMienPhiGb, luuTruGb / luuTruMienPhiGb]
   ]);
   console.log(`Mức sử dụng BigQuery: truy vấn ${luyKe.toFixed(2)} GB trong tháng, lưu trữ ${luuTruGb.toFixed(3)} GB`);
-}
-
-/**
- * Tab hose bị chèn 1 hàng ở đầu mỗi phiên nên bảng và biểu đồ trôi dần xuống: mỗi lần chạy xoá vùng F1:I60 rồi vẽ lại ở trên cùng.
- * Chỉ thay biểu đồ lấy số từ tab BigQuery, không đụng biểu đồ khác trong tab.
- */
-function veMucSuDungBigQuery(hose: GoogleAppsScript.Spreadsheet.Sheet, tabSoLieu: GoogleAppsScript.Spreadsheet.Sheet, mucDung: [string, number, number, number][]): void {
-  const cotDau = 6; // F
-  hose.getRange(1, cotDau, 60, 4).clear();
-  hose.getRange(1, cotDau, 5, 4).setValues([
-    ['Mức sử dụng BigQuery', '', '', ''],
-    [`Cập nhật lúc ${DateHelper.layNgayHienTai('HH:mm dd/MM/yyyy')}`, '', '', ''],
-    ['', 'Đã dùng', 'Miễn phí', 'Tỷ lệ'],
-    ...mucDung
-  ]);
-  hose.getRange(1, cotDau).setFontSize(14).setFontWeight('bold');
-  hose.getRange(3, cotDau, 1, 4).setFontWeight('bold').setBackground('#edf2fa').setHorizontalAlignment('right');
-  hose.getRange(4, cotDau + 1, 2, 1).setNumberFormat('#,##0.00');
-  hose.getRange(4, cotDau + 2, 2, 1).setNumberFormat('#,##0');
-  hose.getRange(4, cotDau + 3, 2, 1).setNumberFormat('0.0%').setFontWeight('bold');
-  mucDung.forEach(([, , , tyLe], i) => {
-    if (tyLe >= 0.8) hose.getRange(4 + i, cotDau + 3).setBackground('#f4cccc');
-  });
-
-  hose.getCharts().forEach((bieuDo) => {
-    const nguon = bieuDo.getRanges();
-    if (nguon.length > 0 && nguon.every((vung) => vung.getSheet().getSheetId() === tabSoLieu.getSheetId())) hose.removeChart(bieuDo);
-  });
-  const veCot = (tieuDe: string, cot: number, mau: string, hang: number) => {
-    hose.insertChart(
-      hose
-        .newChart()
-        .addRange(tabSoLieu.getRange(1, 9, 31, 1))
-        .addRange(tabSoLieu.getRange(1, cot, 31, 1))
-        .setNumHeaders(1)
-        .setOption('vAxis.minValue', 0)
-        .setOption('width', 380)
-        .setOption('height', 260)
-        .setPosition(hang, cotDau, 0, 0)
-        .asColumnChart()
-        .setTitle(tieuDe)
-        .setColors([mau])
-        .setLegendPosition(Charts.Position.NONE)
-        .build()
-    );
-  };
-  veCot('Truy vấn BigQuery mỗi ngày (MB)', 10, '#1a73e8', 7);
-  veCot('Lưu trữ BigQuery mỗi ngày (MB)', 11, '#128c7d', 21);
 }
 
 /**

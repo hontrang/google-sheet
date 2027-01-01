@@ -18,7 +18,9 @@ Các bảng nhỏ (mã, quỹ, phái sinh, EPS) không tự cập nhật.
 
 ## Theo dõi mức sử dụng
 
-Sau khi đồng bộ, `capNhatMucSuDungBigQuery()` lấy lịch sử job và dung lượng bảng qua REST (không tốn truy vấn), ghi theo ngày vào tab ẩn `BigQuery`, rồi vẽ bảng tóm tắt và 2 biểu đồ ở `hose!F:I`. Tab `hose` bị chèn 1 hàng ở đầu mỗi phiên, nên mỗi lần chạy script xoá `F1:I60` và vẽ lại trên cùng: **không ghi gì khác vào vùng đó**.
+`capNhatMucSuDungBigQuery()` chạy mỗi giờ (trigger riêng, tạo bằng `clasp run dwTaoTriggerMucSuDung`). Hàm lấy lịch sử job và dung lượng bảng qua REST (không tốn truy vấn), ghi vào tab ẩn `BigQuery` của data warehouse: `A:G` lịch sử theo ngày, `I1:K31` 30 ngày gần nhất, `M1:P5` bảng tóm tắt.
+
+Tab `BigQuery` của file chứng khoán hiển thị bảng và 2 biểu đồ, đọc hai vùng sau bằng `IMPORTRANGE`. Đổi vị trí các vùng này thì phải sửa công thức bên đó.
 
 `clasp run` không gọi được các hàm BigQuery vì token của clasp thiếu scope; chạy tay trong GAS editor.
 

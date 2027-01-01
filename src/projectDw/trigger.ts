@@ -15,7 +15,18 @@ function dwCreateTriggers() {
   ScriptApp.newTrigger('layTinTucHSX').timeBased().everyDays(2).atHour(1).create();
   ScriptApp.newTrigger('layThongTinPhaiSinh').timeBased().everyDays(1).atHour(1).create();
   ScriptApp.newTrigger('layBaoCaoDC').timeBased().everyMinutes(5).create();
+  dwTaoTriggerMucSuDung();
   Logger.log('Các trigger đã được tạo!');
+}
+
+/**
+ * Tạo riêng trigger cập nhật mức sử dụng BigQuery mỗi giờ, không đụng trigger khác; đã có thì bỏ qua.
+ */
+function dwTaoTriggerMucSuDung(): boolean {
+  const tenHam = 'capNhatMucSuDungBigQuery';
+  if (ScriptApp.getProjectTriggers().some((trigger) => trigger.getHandlerFunction() === tenHam)) return false;
+  ScriptApp.newTrigger(tenHam).timeBased().everyHours(1).create();
+  return true;
 }
 
 /**
